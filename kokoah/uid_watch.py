@@ -6,9 +6,9 @@ import json
 import os
 import time
 
-NETS = [int(x) for x in os.environ.get("UID_WATCH_NETS", "101,33,79,5,24,22,32,28,7").split(",")]
+NETS = [int(x) for x in os.environ.get("UID_WATCH_NETS", "50,101,33,79,5,24,22,32,28,7").split(",")]
 AUTO_MAX = 6  # extra subnets added from today's scan when newcomers there are being paid
-FULL_HK = {28}
+FULL_HK = {28, 50}
 
 
 def auto_nets():

@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths: [kokoah/STATS]
   workflow_dispatch:
+  schedule:
+    - cron: "7 0,11 * * *"    # 09:07 and 20:07 JST
+    - cron: "7 10,23 * * *"   # 19:07 and 08:07 JST, in case the later start is delayed
 permissions:
   contents: write
 jobs:
@@ -68,3 +71,11 @@ jobs:
           stamp="$(date -u +%Y-%m-%d-%H%M)"
           tar czf "/tmp/stats-$stamp.tgz" stats
           bash kokoah/ci_save.sh "/tmp/stats-$stamp.tgz" "stats/latest.tgz" "stats-$stamp.tgz"
+      - name: Text summary for read-only use
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git fetch -q --depth 30 origin +refs/heads/kokoah-paper-data:refs/remotes/origin/kokoah-paper-data
+          { echo "made $(date -u +%Y-%m-%dT%H:%M:%SZ)"; for f in monitor sn33_freeze sn50_check announce_check; do echo; echo "=== $f"; python kokoah/$f.py 2>&1 || true; done; } > /tmp/summary.txt
+          wc -c /tmp/summary.txt; bash kokoah/ci_save.sh /tmp/summary.txt watch/summary.txt

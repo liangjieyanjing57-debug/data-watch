@@ -1,0 +1,40 @@
+# Public data only (no keys, read only).
+name: synth-replay-data
+on:
+  push:
+    branches: [main]
+    paths: [synth/REPLAY]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        pot: [1h, 24h_crypto, 24h_eq]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q pandas pyarrow
+      - name: fetch
+        run: |
+          set -a; . synth/REPLAY; POT=${{ matrix.pot }}; set +a
+          python synth/replay_data.py
+          du -sh replay_data; ls replay_data/counts | head -40
+      - name: publish to branch replay-data-<pot>
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          POT=${{ matrix.pot }}
+          cd replay_data
+          git init -q -b "replay-data-${POT}"
+          git config user.email "actions@github.com"; git config user.name "replay-data"
+          git add -A && git commit -qm "replay data $(date -u +%FT%TZ)"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" "replay-data-${POT}"

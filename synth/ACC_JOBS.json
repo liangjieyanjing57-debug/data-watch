@@ -7,7 +7,7 @@
    "POT": "1h",
    "SCRIPT": "outdata.py",
    "FROM": "2026-12-10",
-   "NOTE": "1228-1310"
+   "NOTE": "1228-1840"
   }
  },
  {
@@ -18,7 +18,7 @@
    "POT": "24h_eq",
    "SCRIPT": "pubdata.py",
    "DAYS_S": "7",
-   "NOTE": "1228-1310"
+   "NOTE": "1228-1840"
   }
  }
 ]

@@ -6,8 +6,10 @@ on:
     paths: [kokoah/STATS]
   workflow_dispatch:
   schedule:
-    - cron: "7 0,11 * * *"    # 09:07 and 20:07 JST
-    - cron: "7 10,23 * * *"   # 19:07 and 08:07 JST, in case the later start is delayed
+    - cron: "23 */2 * * *"   # every two hours; GitHub starts scheduled runs hours late, so one of them is always recent
+concurrency:
+  group: kokoah-stats
+  cancel-in-progress: false
 permissions:
   contents: write
 jobs:

@@ -10,6 +10,8 @@ import json
 import subprocess
 import tarfile
 
+import prev12
+
 BRANCH = "origin/kokoah-paper-data"
 NAMES = ("wallet.json", "coingecko.json", "sn50_bx.json")
 
@@ -34,17 +36,16 @@ ROWS_FIT_READ_2026_12_22 = {"1h": 5737, "24h_crypto": 1307, "24h_eq": 2088}
 
 
 def load_prev():
-    """sn50_bx.json of the stats snapshot before the newest one (None if unavailable)."""
+    """sn50_bx.json of the snapshot about twelve hours before the newest one (None if unavailable)."""
     try:
-        hs = subprocess.run(["git", "log", "--format=%h", "-2", BRANCH, "--", "stats/latest.tgz"], capture_output=True,
-                            text=True, check=True).stdout.split()
-        if len(hs) < 2:
+        c = prev12.pick()
+        if c is None:
             return None
-        raw = subprocess.run(["git", "show", f"{hs[1]}:stats/latest.tgz"], capture_output=True, check=True).stdout
+        raw = subprocess.run(["git", "show", f"{c[0]}:stats/latest.tgz"], capture_output=True, check=True).stdout
         with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
             for m in tf.getmembers():
                 if m.name.split("/")[-1] == "sn50_bx.json":
-                    return json.load(tf.extractfile(m))
+                    return {**json.load(tf.extractfile(m)), "_commit": c[0], "_hours_older": c[2]}
     except Exception:
         return None
     return None
@@ -134,3 +135,9 @@ if __name__ == "__main__":
     b = latest.get("sn50_bx.json") or {}
     print("SN50MODEL", json.dumps({"our_blocks": b.get("our_blocks"), "live_model": b.get("live_model")}, ensure_ascii=False, default=str))
     print("SN50RULES", json.dumps(rules_check(latest.get("sn50_bx.json"), load_prev()), ensure_ascii=False, default=str))
+    pv = load_prev() or {}
+    print("SN50PREV", json.dumps({"note": "snapshot to compare with (use this commit as the previous one, not the one directly before the newest)",
+                                  "commit": pv.get("_commit"), "hours_older": pv.get("_hours_older"),
+                                  "bx_row": {k: (pv.get("bx_row") or {}).get(k) for k in ("bx_weight", "credit_trailing", "debt")}, "rank": pv.get("rank"),
+                                  "pots": [{k: r.get(k) for k in ("pot", "credit_trailing", "debt", "v", "contribution")} for r in pv.get("pot_rows") or []],
+                                  "pot_leaders": pv.get("pot_leaders")}, ensure_ascii=False, default=str))

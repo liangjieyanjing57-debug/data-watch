@@ -181,6 +181,48 @@ def live_model(uid_hotkey=HK, days_back=5):
     return res
 
 
+def official_doc(keep=6):
+    """version, commit, parameter hash and the newest change-log entries of the official document v1/llm.txt"""
+    import hashlib
+    import re
+    raw = urllib.request.urlopen(B.replace("latest/", "") + "llm.txt", timeout=120).read()
+    t = raw.decode("utf-8", "replace")
+    ents = []
+    for m in re.finditer(r"^- (\d+\.\d+) \((\d{4}-\d\d-\d\d)[^\n]*", t, re.M):
+        ents.append({"version": m.group(1), "date": m.group(2), "text": m.group(0)[:900]})
+    ents.sort(key=lambda e: tuple(int(x) for x in e["version"].split(".")), reverse=True)
+    f = lambda k: (re.search(r"^" + k + r":\s*(\S+)", t, re.M) or [None, None])[1]
+    return {"version": f("version") or (ents[0]["version"] if ents else None), "commit": f("code_commit"), "params_sha256": f("params_sha256"), "bytes": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(), "changelog": ents[:keep]}
+
+
+def pay_groups(blocks, cur, at, hk=HK):
+    """registrations whose published trailing credit is not the sum of their own matured blocks: they were pooled at pay
+    time (rule 2.24, shifted copies). Returns the groups per pot and what it says about our key."""
+    import datetime as dt
+    now = dt.datetime.fromisoformat(str(at).replace("Z", "+00:00")).timestamp()
+    tau = now // 43200 * 43200 - 5 * 43200
+    mat = {"1h": 14 * 3600, "24h_crypto": 38 * 3600, "24h_eq": 38 * 3600}
+    own = {}
+    for r in blocks:
+        b = r["block_start"]
+        b = b.timestamp() if hasattr(b, "timestamp") else float(b)
+        if r.get("credit") is not None and b >= tau and b + mat[str(r["pot"])] <= now:
+            k = (str(r["pot"]), str(r["hotkey"]))
+            own[k] = own.get(k, 0.0) + float(r["credit"])
+    res = {"at_utc": at, "pots": {}, "ours": {}}
+    for r in cur:
+        pot, h = str(r.get("pot")), str(r.get("hotkey"))
+        if pot not in mat:
+            continue
+        a, c = own.get((pot, h), 0.0), float(r.get("credit_trailing") or 0.0)
+        if abs(a) > 0.02 and c == 0.0:
+            res["pots"].setdefault(pot, []).append(r.get("uid"))
+        if h == hk:
+            res["ours"][pot] = {"own_blocks": round(a, 3), "published": round(c, 3), "pooled": bool(abs(a) > 0.02 and c == 0.0), "difference": round(c - a, 3)}
+    return res
+
+
 if __name__ == "__main__":
     try:
         raw = urllib.request.urlopen(B.replace("latest/", "") + "bx_pot_credit/blocks.parquet", timeout=120).read()
@@ -191,6 +233,15 @@ if __name__ == "__main__":
         out["live_model"] = live_model()
     except Exception as e:
         out["live_model_err"] = repr(e)[:300]
+    try:
+        out["doc"] = official_doc()
+    except Exception as e:
+        out["doc_err"] = repr(e)[:300]
+    try:
+        br = pq.read_table(io.BytesIO(raw), columns=["pot", "block_start", "hotkey", "uid", "credit"]).to_pylist()
+        out["pay_groups"] = pay_groups(br, rows_of(pc), (out.get("pot_meta") or {}).get("at_utc"))
+    except Exception as e:
+        out["pay_groups_err"] = repr(e)[:300]
 
 os.makedirs("stats", exist_ok=True)
 json.dump(out, open("stats/sn50_bx.json", "w"), default=str)

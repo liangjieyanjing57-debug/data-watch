@@ -32,6 +32,8 @@ def load_latest():
 RULES_READ_2026_12_22 = {"value_fn": "mixture", "absent_fit": "median", "min_fit_share": 0.041667, "pub_min_fit_share": 0.5,
                          "recent_fit_share": 0.5, "thin_eval_share": 0.5, "lam_pub": 1000.0, "mix_iters": "2000/800",
                          "nco": 2048.0, "spec_sigma": True}
+# official document (v1/llm.txt) as read on 2026-12-29: 2.24 pools shifted copies at pay time, scoring settings unchanged
+DOC_READ = {"version": "2.24", "params_sha256": "eb943ff34619cc56e530880006f2b7af3e6ee67e65861d8f22b69b94320e2c41"}
 ROWS_FIT_READ_2026_12_22 = {"1h": 5737, "24h_crypto": 1307, "24h_eq": 2088}
 
 
@@ -79,6 +81,23 @@ def rules_check(bx, prev):
                 res["changed_vs_prev"].append(f"{pot}.final_override new: {sorted(set(r['final_override_last12']) - set(pb.get('final_override_last12') or []))}")
     if not before:
         res["prev"] = "no previous rules snapshot (first run with rules)"
+    doc, pd_ = (bx or {}).get("doc") or {}, (prev or {}).get("doc") or {}
+    ver = lambda v: tuple(int(x) for x in str(v).split(".")) if v else (0,)
+    for k, v in DOC_READ.items():
+        if doc and doc.get(k) != v:
+            res["differs_from_read_2026_12_22"].append(f"official document {k}: {doc.get(k)} (read on 2026-12-29: {v})")
+    if doc and pd_ and (doc.get("version"), doc.get("params_sha256")) != (pd_.get("version"), pd_.get("params_sha256")):
+        res["changed_vs_prev"].append(f"official document version {pd_.get('version')} -> {doc.get('version')}, parameters {str(pd_.get('params_sha256'))[:8]} -> {str(doc.get('params_sha256'))[:8]}")
+    if doc:
+        base = pd_.get("version") or DOC_READ["version"]
+        res["changed_vs_prev"] += ["new change-log entry: " + e["text"] for e in doc.get("changelog") or [] if ver(e["version"]) > ver(base)]
+    else:
+        res["doc_err"] = (bx or {}).get("doc_err") or "no official document in sn50_bx.json"
+    for pot, o in (((bx or {}).get("pay_groups") or {}).get("ours") or {}).items():
+        if o.get("pooled") or abs(o.get("difference") or 0) > 0.5:
+            res["differs_from_read_2026_12_22"].append(f"{pot}: our key may be pooled with others at pay time (own blocks {o.get('own_blocks')}, published {o.get('published')})")
+    res["official_document"] = {k: doc.get(k) for k in ("version", "commit", "params_sha256")} if doc else None
+    res["pay_groups"] = (bx or {}).get("pay_groups") or (bx or {}).get("pay_groups_err")
     return res
 
 

@@ -6,14 +6,32 @@ on:
     paths: [kokoah/STATS]
   workflow_dispatch:
   schedule:
-    - cron: "23 */2 * * *"   # every two hours; GitHub starts scheduled runs hours late, so one of them is always recent
+    - cron: "8,23,38,53 * * * *"   # GitHub drops most scheduled starts: many chances, the first job lets one through about every two hours
 concurrency:
   group: kokoah-stats
   cancel-in-progress: false
 permissions:
   contents: write
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      go: ${{ steps.age.outputs.go }}
+    steps:
+      - id: age
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # age of stats/latest.tgz itself: other jobs save to the same branch too
+          last=$(curl -sf -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/${{ github.repository }}/commits?sha=kokoah-paper-data&path=stats/latest.tgz&per_page=1" | python3 -c "import sys,json,datetime as d; print(int(d.datetime.fromisoformat(json.load(sys.stdin)[0]['commit']['committer']['date'].replace('Z','+00:00')).timestamp()))" || echo 0)
+          age=$(( ($(date +%s) - last) / 60 )); go=yes
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$age" -lt 105 ]; then go=no; fi
+          echo "stats/latest.tgz is $age minutes old, start: ${{ github.event_name }}, go: $go"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
   fetch:
+    needs: gate
+    if: needs.gate.outputs.go == 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

@@ -32,8 +32,8 @@ def load_latest():
 RULES_READ_2026_12_22 = {"value_fn": "mixture", "absent_fit": "median", "min_fit_share": 0.041667, "pub_min_fit_share": 0.5,
                          "recent_fit_share": 0.5, "thin_eval_share": 0.5, "lam_pub": 1000.0, "mix_iters": "2000/800",
                          "nco": 2048.0, "spec_sigma": True}
-# official document (v1/llm.txt) as read on 2026-12-29: 2.24 pools shifted copies at pay time, scoring settings unchanged
-DOC_READ = {"version": "2.24", "params_sha256": "eb943ff34619cc56e530880006f2b7af3e6ee67e65861d8f22b69b94320e2c41"}
+# official change log as read on 2027-01-02: 2.39; scoring settings unchanged since 2.24 (2.27: pay counts the last six matured blocks; 2.38: bucket requester-pays)
+DOC_READ = {"version": "2.39", "params_sha256": "eb943ff34619cc56e530880006f2b7af3e6ee67e65861d8f22b69b94320e2c41"}
 ROWS_FIT_READ_2026_12_22 = {"1h": 5737, "24h_crypto": 1307, "24h_eq": 2088}
 
 
@@ -65,7 +65,7 @@ def rules_check(bx, prev):
     res = {"now": now, "changed_vs_prev": [], "differs_from_read_2026_12_22": []}
     if not now:
         res["err"] = (bx or {}).get("rules_err") or "no rules in sn50_bx.json"
-        return res
+        now = {}
     before = (prev or {}).get("rules") or {}
     for pot, r in now.items():
         ref = dict(RULES_READ_2026_12_22, rows_fit=ROWS_FIT_READ_2026_12_22.get(pot))
@@ -79,14 +79,14 @@ def rules_check(bx, prev):
                     res["changed_vs_prev"].append(f"{pot}.{k}: {pb.get(k)} -> {r.get(k)}")
             if set(r.get("final_override_last12") or []) - set(pb.get("final_override_last12") or []):
                 res["changed_vs_prev"].append(f"{pot}.final_override new: {sorted(set(r['final_override_last12']) - set(pb.get('final_override_last12') or []))}")
-    if not before:
+    if now and not before:
         res["prev"] = "no previous rules snapshot (first run with rules)"
     doc, pd_ = (bx or {}).get("doc") or {}, (prev or {}).get("doc") or {}
     ver = lambda v: tuple(int(x) for x in str(v).split(".")) if v else (0,)
     for k, v in DOC_READ.items():
-        if doc and doc.get(k) != v:
-            res["differs_from_read_2026_12_22"].append(f"official document {k}: {doc.get(k)} (read on 2026-12-29: {v})")
-    if doc and pd_ and (doc.get("version"), doc.get("params_sha256")) != (pd_.get("version"), pd_.get("params_sha256")):
+        if doc and doc.get(k) is not None and doc.get(k) != v:
+            res["differs_from_read_2026_12_22"].append(f"official document {k}: {doc.get(k)} (read on 2027-01-02: {v})")
+    if doc and pd_ and (doc.get("version") != pd_.get("version") or (doc.get("params_sha256") and pd_.get("params_sha256") and doc["params_sha256"] != pd_["params_sha256"])):
         res["changed_vs_prev"].append(f"official document version {pd_.get('version')} -> {doc.get('version')}, parameters {str(pd_.get('params_sha256'))[:8]} -> {str(doc.get('params_sha256'))[:8]}")
     if doc:
         base = pd_.get("version") or DOC_READ["version"]

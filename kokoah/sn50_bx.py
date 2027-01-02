@@ -1,7 +1,7 @@
 """SN50 Synth (BX rule): our UID's credit, debt, ramp and weight from the small live files that the validator serves free of charge.
 
 Since 2027-01-01 21:19 UTC the bucket is requester-pays (official change log 2.38), which points to https://synth.arbos.life/latest/ for these files.
-Three small files per run, robots.txt is asked first. The per-block tables and the forecasts stay in the bucket and are not read here.
+That site does not allow automatic reading (robots.txt), so nothing is read from it here. The per-block tables and the forecasts stay in the bucket and are not read here.
 
 Writes stats/sn50_bx.json. Public data only (no keys): latest/bx_pot_credit.json (one row per uid and pot),
 latest/bx_leaderboard.json (BX pay vector) and latest/leaderboard.json (push coverage).
@@ -17,28 +17,14 @@ UA = "sn50-miner-monitor (uid 18, a few reads a day)"
 PAYS = "not read: the bucket is requester-pays since 2027-01-01 21:19 UTC"
 
 
-def allowed():
-    """robots.txt of the site: a missing file (404) allows, anything else that cannot be read does not"""
-    import urllib.error
-    import urllib.robotparser
-    u = B.split("/latest/")[0] + "/robots.txt"
-    try:
-        t = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": UA}), timeout=30).read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as e:
-        return e.code == 404, f"robots.txt: HTTP {e.code}"
-    except Exception as e:
-        return False, f"robots.txt: {e!r}"[:200]
-    p = urllib.robotparser.RobotFileParser()
-    p.parse(t.splitlines())
-    return p.can_fetch(UA, B + "bx_pot_credit.json"), "robots.txt read: " + " | ".join(x for x in t.splitlines() if x.strip())[:300]
-
-
-OK, WHY = allowed()
+# robots.txt of the site says "User-agent: * / Disallow: /" (read on 2027-01-02): no automatic reading. The code below stays for the day it is allowed.
+OK, WHY = False, ("official tables are not open to automatic reading since 2027-01-02 (bucket requester-pays, robots.txt of the site). "
+                  "This is not a sending failure: sending is watched on the server itself, which sends a mail")
 
 
 def get(name):
     if not OK:
-        raise RuntimeError("the site does not allow it: " + WHY)
+        raise RuntimeError(WHY)
     with urllib.request.urlopen(urllib.request.Request(B + name, headers={"User-Agent": UA}), timeout=60) as r:
         return json.load(r)
 
